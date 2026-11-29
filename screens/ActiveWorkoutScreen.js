@@ -9,7 +9,9 @@ import ExerciseSetRow from '../components/ExerciseSetRow';
 import ExerciseThumb from '../components/ExerciseThumb';
 import ScreenHeader, { HeaderIconButton } from '../components/ScreenHeader';
 import { getExerciseById, getCategoryLabel, resolveExerciseName } from '../data/exercises';
-import { loadRoutineRecords } from '../data/storage';
+import { loadRecords } from '../data/storage';
+import SwapExerciseSheet from '../components/SwapExerciseSheet';
+import { useExercises } from '../context/ExercisesContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
   useWorkout, useNow, getElapsedMs, getLapMs, getLaps, countCompletedExercises,
@@ -26,7 +28,9 @@ export default function ActiveWorkoutScreen({ navigation }) {
   } = useWorkout();
   const scrollRef = useRef(null);
   const chipsRef = useRef(null);
-  const [routineRecords, setRoutineRecords] = useState({});
+  const [allRecords, setAllRecords] = useState({});
+  const [swapOpen, setSwapOpen] = useState(false);
+  const { allExercises } = useExercises();
   const [busy, setBusy] = useState(false);
 
   const running = !!session?.timer?.runningSince;
@@ -44,7 +48,7 @@ export default function ActiveWorkoutScreen({ navigation }) {
 
   const routineId = session?.routine?.id;
   useEffect(() => {
-    if (routineId) loadRoutineRecords(routineId).then(setRoutineRecords);
+    if (routineId) loadRecords().then(setAllRecords);
   }, [routineId]);
 
   const idx = session ? Math.min(session.currentIndex || 0, Math.max(0, session.exerciseSets.length - 1)) : 0;
@@ -121,9 +125,52 @@ export default function ActiveWorkoutScreen({ navigation }) {
     leave();
   };
 
+  // Récord de una serie: primero el de esta rutina; si ese ejercicio nunca se
+  // ha hecho aquí (p. ej. un sustituto), el mejor de cualquier otra rutina.
+  const recordFor = (exerciseId, setIdx) => {
+    const own = allRecords?.[routine.id]?.[exerciseId]?.[setIdx];
+    if (own) return own;
+    let best = null;
+    Object.values(allRecords || {}).forEach((r) => {
+      const rec = r?.[exerciseId]?.[setIdx];
+      if (rec && (!best || rec.maxWeight > best.maxWeight)) best = rec;
+    });
+    return best;
+  };
+
+  // Cambiar el ejercicio actual por otro (solo en este entreno). Las series se
+  // vacían porque el peso de un ejercicio no vale para otro; los récords del
+  // sustituto se guardan con su propio id al terminar.
+  const swapExercise = async (newExercise) => {
+    const current = exerciseSets[idx];
+    const originalId = current.originalExerciseId || current.exerciseId;
+    if (newExercise.id === current.exerciseId) { setSwapOpen(false); return; }
+    const hasData = current.sets.some((st) => st.reps !== '' || st.weight !== '' || st.checked);
+    if (hasData) {
+      const ok = await confirmAsync(
+        t.swapExercise,
+        fmt(t.swapLosesSets, { name: resolveExerciseName(current.exerciseId, language) }),
+        { confirmText: t.swapConfirm, cancelText: t.cancel, destructive: true },
+      );
+      if (!ok) return;
+    }
+    setSwapOpen(false);
+    updateSession((s) => {
+      const next = [...s.exerciseSets];
+      const entry = {
+        exerciseId: newExercise.id,
+        sets: next[idx].sets.map((st) => ({ id: st.id, reps: '', weight: '', checked: false })),
+      };
+      if (newExercise.id !== originalId) entry.originalExerciseId = originalId;
+      next[idx] = entry;
+      return { ...s, exerciseSets: next };
+    });
+  };
+
   const exData = exerciseSets[idx];
   const exercise = exData ? getExerciseById(exData.exerciseId) : null;
   const exerciseName = exData ? resolveExerciseName(exData.exerciseId, language) : '';
+  const originalExercise = exData ? getExerciseById(exData.originalExerciseId || exData.exerciseId) : null;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right', 'bottom']}>
@@ -160,6 +207,7 @@ export default function ActiveWorkoutScreen({ navigation }) {
               activeOpacity={0.8}
             >
               {done && <Icon name="check" size={14} color={active ? COLORS.white : COLORS.green} />}
+              {!done && !!ex.originalExerciseId && <Icon name="swap-horiz" size={14} color={active ? COLORS.white : COLORS.orange} />}
               <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
                 {i + 1}. {resolveExerciseName(ex.exerciseId, language)}
               </Text>
@@ -183,16 +231,35 @@ export default function ActiveWorkoutScreen({ navigation }) {
                 <Text style={styles.exOf}>{fmt(t.exerciseOf, { i: idx + 1, n: total })}</Text>
                 <Text style={styles.exName}>{exerciseName}</Text>
                 {!!exercise?.category && <Text style={styles.exCat}>{getCategoryLabel(exercise.category, t)}</Text>}
+                {!!exData.originalExerciseId && (
+                  <Text style={styles.swappedNote} numberOfLines={2}>
+                    {fmt(t.insteadOf, { name: resolveExerciseName(exData.originalExerciseId, language) })}
+                  </Text>
+                )}
               </View>
-              {!!exercise && (
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('ExerciseInfo', { exerciseId: exData.exerciseId })}
-                  style={styles.infoBtn}
-                  activeOpacity={0.8}
-                >
-                  <Icon name="info-outline" size={20} color={COLORS.textSecondary} />
-                </TouchableOpacity>
-              )}
+              <View style={styles.exActions}>
+                {!!originalExercise && (
+                  <TouchableOpacity
+                    onPress={() => setSwapOpen(true)}
+                    style={[styles.infoBtn, !!exData.originalExerciseId && styles.swapBtnActive]}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.swapExercise}
+                  >
+                    <Icon name="swap-horiz" size={20} color={exData.originalExerciseId ? COLORS.orange : COLORS.textSecondary} />
+                  </TouchableOpacity>
+                )}
+                {!!exercise && (
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('ExerciseInfo', { exerciseId: exData.exerciseId })}
+                    style={styles.infoBtn}
+                    activeOpacity={0.8}
+                    accessibilityLabel="Info"
+                  >
+                    <Icon name="info-outline" size={20} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
 
             <View style={styles.colHeaders}>
@@ -205,7 +272,7 @@ export default function ActiveWorkoutScreen({ navigation }) {
             </View>
 
             {exData.sets.map((set, sIdx) => {
-              const record = routineRecords?.[exData.exerciseId]?.[sIdx];
+              const record = recordFor(exData.exerciseId, sIdx);
               const recordText = record ? `${record.maxRepsAtMaxWeight}×${record.maxWeight}` : '-';
               return (
                 <ExerciseSetRow
@@ -235,6 +302,18 @@ export default function ActiveWorkoutScreen({ navigation }) {
         onReset={resetTimer}
         onStart={resumeTimer}
         onStop={pauseTimer}
+      />
+
+      <SwapExerciseSheet
+        visible={swapOpen}
+        original={originalExercise}
+        currentId={exData?.exerciseId}
+        allExercises={allExercises}
+        excludeIds={exerciseSets.filter((_, i) => i !== idx).map((e) => e.exerciseId)}
+        onSelect={swapExercise}
+        onClose={() => setSwapOpen(false)}
+        t={t}
+        language={language}
       />
 
       <View style={styles.bottomBar}>
@@ -354,6 +433,9 @@ const styles = StyleSheet.create({
   exName: { color: COLORS.white, fontSize: 18, fontWeight: '700', marginTop: 2 },
   exCat: { color: COLORS.textSecondary, fontSize: 13, marginTop: 2 },
   infoBtn: { padding: 8, borderRadius: 10, backgroundColor: COLORS.cardDark },
+  exActions: { flexDirection: 'row', gap: 6 },
+  swapBtnActive: { backgroundColor: COLORS.orange + '26' },
+  swappedNote: { color: COLORS.orange, fontSize: 12, fontWeight: '600', marginTop: 3 },
   colHeaders: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, paddingBottom: 6,
     borderBottomWidth: 1, borderBottomColor: COLORS.border,

@@ -8,6 +8,7 @@ import { COLORS } from '../data/theme';
 import { loadHistory, loadRoutines } from '../data/storage';
 import { useLanguage } from '../context/LanguageContext';
 import { resolveExerciseName } from '../data/exercises';
+import { fmt } from '../utils/text';
 import ScreenHeader, { HeaderIconButton } from '../components/ScreenHeader';
 import { toDateKey, fromDateKey, weekdayIndex, localeFor, historyMinutes } from '../utils/date';
 export default function HistoryScreen({ navigation, route }) {
@@ -210,7 +211,14 @@ export default function HistoryScreen({ navigation, route }) {
                         if (!hasCompletedSet) return null;
                         return (
                           <View key={i} style={styles.setRow}>
-                            <Text style={styles.setExerciseName}>{name}</Text>
+                            <Text style={styles.setExerciseName}>
+                              {name}
+                              {!!ex.originalExerciseId && (
+                                <Text style={{ color: COLORS.orange, fontSize: 12, fontWeight: '600' }}>
+                                  {`  ⇄ ${fmt(t.insteadOf, { name: resolveExerciseName(ex.originalExerciseId, language) })}`}
+                                </Text>
+                              )}
+                            </Text>
                             <Text style={styles.setValues}>
                               {ex.sets
                                 .filter((s) => Number(s.reps) > 0 || Number(s.weight) > 0)

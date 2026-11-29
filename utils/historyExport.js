@@ -8,7 +8,7 @@ const L = {
     sets: 'Series',
     byExercise: 'Por ejercicio',
     w: ['Fecha', 'Hora inicio', 'Rutina', 'Duración (min)', 'Ejercicios completados', 'Ejercicios totales', 'Series registradas', 'Reps totales', 'Volumen (kg)'],
-    s: ['Fecha', 'Rutina', 'Ejercicio', 'Serie', 'Reps', 'Peso (kg)', 'Volumen (kg)', 'Completada'],
+    s: ['Fecha', 'Rutina', 'Ejercicio', 'Serie', 'Reps', 'Peso (kg)', 'Volumen (kg)', 'Completada', 'En lugar de'],
     e: ['Ejercicio', 'Entrenos', 'Series', 'Reps totales', 'Volumen total (kg)', 'Peso máximo (kg)', '1RM estimado (kg)', 'Último entreno'],
     yes: 'Sí',
     no: 'No',
@@ -18,7 +18,7 @@ const L = {
     sets: 'Sets',
     byExercise: 'By exercise',
     w: ['Date', 'Start time', 'Routine', 'Duration (min)', 'Exercises completed', 'Total exercises', 'Sets logged', 'Total reps', 'Volume (kg)'],
-    s: ['Date', 'Routine', 'Exercise', 'Set', 'Reps', 'Weight (kg)', 'Volume (kg)', 'Completed'],
+    s: ['Date', 'Routine', 'Exercise', 'Set', 'Reps', 'Weight (kg)', 'Volume (kg)', 'Completed', 'Instead of'],
     e: ['Exercise', 'Workouts', 'Sets', 'Total reps', 'Total volume (kg)', 'Max weight (kg)', 'Estimated 1RM (kg)', 'Last workout'],
     yes: 'Yes',
     no: 'No',
@@ -54,6 +54,7 @@ export const buildHistorySheets = (entries, { language, nameOf }) => {
 
     (h.sets || []).forEach((ex) => {
       const name = nameOf(ex.exerciseId, ex.exerciseName);
+      const insteadOf = ex.originalExerciseId ? nameOf(ex.originalExerciseId) : '';
       let agg = perExercise.get(ex.exerciseId);
       let touched = false;
       (ex.sets || []).forEach((s, i) => {
@@ -64,7 +65,7 @@ export const buildHistorySheets = (entries, { language, nameOf }) => {
         setsLogged += 1;
         totalReps += reps;
         volume += vol;
-        setRows.push([date, h.routineName || '', name, i + 1, reps, weight, round1(vol), s.checked ? l.yes : l.no]);
+        setRows.push([date, h.routineName || '', name, i + 1, reps, weight, round1(vol), s.checked ? l.yes : l.no, insteadOf]);
 
         if (!agg) {
           agg = { name, workouts: 0, sets: 0, reps: 0, volume: 0, max: 0, e1rm: 0, last: h.date };
@@ -104,7 +105,7 @@ export const buildHistorySheets = (entries, { language, nameOf }) => {
 
   return [
     { name: l.workouts, rows: workoutRows, colWidths: [12, 17, 24, 15, 22, 18, 18, 13, 14] },
-    { name: l.sets, rows: setRows, colWidths: [12, 24, 34, 7, 7, 11, 13, 12] },
+    { name: l.sets, rows: setRows, colWidths: [12, 24, 34, 7, 7, 11, 13, 12, 30] },
     { name: l.byExercise, rows: exerciseRows, colWidths: [34, 10, 8, 13, 18, 17, 18, 15] },
   ];
 };
