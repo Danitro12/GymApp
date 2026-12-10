@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { COLORS } from '../data/theme';
 import { useLanguage } from '../context/LanguageContext';
+import { useSyncVersion } from '../context/AuthContext';
 import { useExercises } from '../context/ExercisesContext';
 import { useTab } from '../context/TabContext';
 import ScreenHeader from '../components/ScreenHeader';
@@ -55,6 +56,7 @@ const TEMPLATE_EXAMPLE = [
 
 export default function DataScreen({ navigation, route }) {
   const { t, language } = useLanguage();
+  const syncVersion = useSyncVersion();
   const { allExercises, getExercise } = useExercises();
   const { switchTab } = useTab();
 
@@ -74,7 +76,7 @@ export default function DataScreen({ navigation, route }) {
   useFocusEffect(useCallback(() => {
     loadHistory().then(setHistory);
     loadRoutines().then(setRoutines);
-  }, []));
+  }, [syncVersion]));
 
   const rangeValid = (!range.from || DATE_RE.test(range.from))
     && (!range.to || DATE_RE.test(range.to))

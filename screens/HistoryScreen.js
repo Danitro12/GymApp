@@ -7,12 +7,14 @@ import { useFocusEffect } from '@react-navigation/native';
 import { COLORS } from '../data/theme';
 import { loadHistory, loadRoutines } from '../data/storage';
 import { useLanguage } from '../context/LanguageContext';
+import { useSyncVersion } from '../context/AuthContext';
 import { resolveExerciseName } from '../data/exercises';
 import { fmt } from '../utils/text';
 import ScreenHeader, { HeaderIconButton } from '../components/ScreenHeader';
 import { toDateKey, fromDateKey, weekdayIndex, localeFor, historyMinutes } from '../utils/date';
 export default function HistoryScreen({ navigation, route }) {
   const { t, language } = useLanguage();
+  const syncVersion = useSyncVersion();
   const today = new Date();
   const [viewDate, setViewDate] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const todayKey = toDateKey(today);
@@ -35,7 +37,7 @@ export default function HistoryScreen({ navigation, route }) {
     setDayRoutines(dayroutines);
     };
     initializeDayRoutines();
-  }, [])); 
+  }, [syncVersion]));
 
   useEffect(() => {
     const requestedDate = route?.params?.selectedDate;

@@ -7,12 +7,92 @@ import { COLORS } from '../data/theme';
 import { useLanguage } from '../context/LanguageContext';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { clearAllData } from '../data/storage';
+import { useAuth } from '../context/AuthContext';
+import { confirmAsync } from '../utils/dialogs';
+import { fmt } from '../utils/text';
 
 const LANGUAGES = [
   { code: 'en', flag: 'US', name: 'English', native: 'English' },
   { code: 'es', flag: 'ES', name: 'Español', native: 'Spanish' },
 ];
 const DEBUG = __DEV__;
+
+const agoText = (ts, t) => {
+  if (!ts) return '';
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return t.justNow;
+  if (mins < 60) return fmt(t.minutesAgo, { n: mins });
+  return fmt(t.hoursAgo, { n: Math.floor(mins / 60) });
+};
+
+// Tarjeta "Cuenta": estado de la sesión y de la sincronización.
+function AccountCard({ navigation }) {
+  const { t } = useLanguage();
+  const {
+    status, user, cloudAvailable, syncState, syncNow, signOut,
+  } = useAuth();
+  if (!cloudAvailable) return null;
+
+  if (status !== 'signedIn') {
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={styles.iconWrap}><Icon name="cloud-off" size={22} color={COLORS.orange} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>{t.account}</Text>
+            <Text style={styles.cardSub}>{t.guestAccountDesc}</Text>
+          </View>
+        </View>
+        <TouchableOpacity style={styles.accountBtn} onPress={() => navigation.navigate('Auth')} activeOpacity={0.85}>
+          <Icon name="login" size={18} color={COLORS.white} />
+          <Text style={styles.accountBtnText}>{t.signInOrCreate}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const statusLine = syncState.syncing
+    ? t.syncing
+    : syncState.error && !syncState.lastSyncAt
+      ? t.syncPending
+      : fmt(t.syncedAgo, { ago: agoText(syncState.lastSyncAt, t) });
+
+  const handleSignOut = async () => {
+    const ok = await confirmAsync(t.signOutQ, t.signOutMsg, { confirmText: t.signOut, cancelText: t.cancel });
+    if (ok) await signOut();
+  };
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={[styles.iconWrap, styles.avatar]}>
+          <Text style={styles.avatarText}>{(user?.email || '?')[0].toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle} numberOfLines={1}>{user?.email}</Text>
+          <View style={styles.syncRow}>
+            <Icon
+              name={syncState.syncing ? 'sync' : (syncState.error ? 'cloud-off' : 'cloud-done')}
+              size={14}
+              color={syncState.error ? COLORS.orange : COLORS.green}
+            />
+            <Text style={styles.cardSub}>{statusLine}</Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.accountActions}>
+        <TouchableOpacity style={[styles.accountBtn, styles.accountBtnGhost]} onPress={() => syncNow(true)} disabled={syncState.syncing} activeOpacity={0.85}>
+          <Icon name="sync" size={18} color={COLORS.white} />
+          <Text style={styles.accountBtnText}>{t.syncNow}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.accountBtn, styles.accountBtnGhost]} onPress={handleSignOut} activeOpacity={0.85}>
+          <Icon name="logout" size={18} color="#f87171" />
+          <Text style={[styles.accountBtnText, { color: '#f87171' }]}>{t.signOut}</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
 export default function SettingsScreen({ navigation }) {
   const { language, setLanguage, t } = useLanguage();
   const [shouldClear, setShouldClear] = useState(false);
@@ -31,6 +111,9 @@ export default function SettingsScreen({ navigation }) {
         {/* Header */}
         <Text style={styles.title}>{t.settingsTitle}</Text>
         <Text style={styles.sub}>{t.settingsSubtitle}</Text>
+
+        <AccountCard navigation={navigation} />
+        <View style={{ height: 15 }} />
 
         {/* Language card */}
         <View style={styles.card}>
@@ -152,6 +235,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconEmoji: { fontSize: 20 },
+  avatar: { backgroundColor: COLORS.orange },
+  avatarText: { color: COLORS.white, fontSize: 18, fontWeight: '800' },
+  syncRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  accountActions: { flexDirection: 'row', gap: 10 },
+  accountBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: COLORS.orange, borderRadius: 12, paddingVertical: 12,
+  },
+  accountBtnGhost: { backgroundColor: COLORS.cardDark, borderWidth: 1, borderColor: COLORS.border },
+  accountBtnText: { color: COLORS.white, fontSize: 14, fontWeight: '700' },
   cardTitle: { color: COLORS.white, fontSize: 16, fontWeight: '700' },
   cardSub: { color: COLORS.textSecondary, fontSize: 13, marginTop: 2 },
 

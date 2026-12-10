@@ -23,6 +23,7 @@ import CreateRoutineScreen from '../screens/CreateRoutineScreen';
 import CreateExerciseScreen from '../screens/CreateExerciseScreen';
 import ExerciseInfoScreen from '../screens/ExerciseInfoScreen';
 import DataScreen from '../screens/DataScreen';
+import AuthScreen from '../screens/AuthScreen';
 
 const AppStack = createNativeStackNavigator();
 
@@ -174,6 +175,7 @@ export default function TabNavigator() {
       <AppStack.Screen name="ExerciseInfo" component={ExerciseInfoScreen} />
       <AppStack.Screen name="History" component={HistoryScreen} />
       <AppStack.Screen name="Data" component={DataScreen} />
+      <AppStack.Screen name="Auth" component={AuthScreen} options={{ animation: 'slide_from_bottom' }} />
     </AppStack.Navigator>
   );
 }

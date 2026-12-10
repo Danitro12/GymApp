@@ -11,6 +11,7 @@ import Icon from '@expo/vector-icons/MaterialIcons';
 import { loadRoutines, loadHistory } from '../data/storage';
 import { resolveExerciseName } from '../data/exercises';
 import { useLanguage } from '../context/LanguageContext';
+import { useSyncVersion } from '../context/AuthContext';
 import { useTab } from '../context/TabContext';
 import { useWorkout } from '../context/WorkoutContext';
 import useStartWorkout from '../hooks/useStartWorkout';
@@ -20,6 +21,7 @@ import {
 
 export default function HomeScreen({ navigation }) {
   const { t, language } = useLanguage();
+  const syncVersion = useSyncVersion();
   const { switchTab } = useTab();
   const { session } = useWorkout();
   const startRoutine = useStartWorkout(navigation);
@@ -35,7 +37,7 @@ export default function HomeScreen({ navigation }) {
         setHistory(h);
       });
       return () => { alive = false; };
-    }, []),
+    }, [syncVersion]),
   );
 
   // Recargar el historial al terminar un entreno (session pasa a null).

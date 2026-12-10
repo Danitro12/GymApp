@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLanguage } from '../context/LanguageContext';
+import { useSyncVersion } from '../context/AuthContext';
 import { COLORS } from '../data/theme';
 import { loadRoutines } from '../data/storage';
 import { getExerciseById } from '../data/exercises';
@@ -59,6 +60,7 @@ const BACK_MUSCLES = ['lats', 'midBack', 'traps', 'triceps', 'shoulders', 'forea
 export default function MusclesScreen() {
   const { width: SW } = useWindowDimensions();
   const { t } = useLanguage();
+  const syncVersion = useSyncVersion();
   const { allExercises } = useExercises();
   const [routines, setRoutines] = useState([]);
   const [selectedRoutineId, setSelectedRoutineId] = useState(null);
@@ -70,7 +72,7 @@ export default function MusclesScreen() {
         setRoutines(r);
         setSelectedRoutineId((prev) => (r.some((x) => x.id === prev) ? prev : r[0]?.id ?? null));
       });
-    }, []),
+    }, [syncVersion]),
   );
 
   const selectedRoutine = routines.find((r) => r.id === selectedRoutineId);

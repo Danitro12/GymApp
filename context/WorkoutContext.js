@@ -4,6 +4,7 @@ import React, {
 import { AppState, Platform } from 'react-native';
 import {
   loadActiveWorkout,
+  readScopeData,
   saveActiveWorkout,
   clearActiveWorkout,
   saveWorkoutToHistory,
@@ -12,6 +13,7 @@ import {
 import { getExerciseById, getExerciseName } from '../data/exercises';
 import { toDateKey } from '../utils/date';
 import useKeepScreenOn from '../hooks/useKeepScreenOn';
+import { onDataSynced } from '../data/events';
 
 // ─── Entrenamiento activo ─────────────────────────────────────────────────────
 // El cronómetro NO cuenta ticks: guarda cuándo se puso en marcha
@@ -79,6 +81,28 @@ export function WorkoutProvider({ children }) {
       setLoaded(true);
     });
   }, []);
+
+  // Si la sincronización trae un entreno más reciente de otro dispositivo (o
+  // que allí ya se terminó), lo adoptamos.
+  useEffect(() => onDataSynced(async () => {
+    const stored = await loadActiveWorkout();
+    const current = sessionRef.current;
+    const storedTs = stored?.updatedAt || 0;
+    const currentTs = current?.updatedAt || 0;
+    if (stored && (!current || storedTs > currentTs)) {
+      sessionRef.current = stored;
+      setSession(stored);
+    } else if (!stored && current) {
+      // En la nube ya no hay entreno: solo lo quitamos si allí es más reciente.
+      // loadActiveWorkout() devuelve null tanto si se terminó como si no hay
+      // nada, así que comprobamos la marca de "terminado".
+      const raw = await readScopeData();
+      if ((raw.activeWorkout?.updatedAt || 0) > currentTs) {
+        sessionRef.current = null;
+        setSession(null);
+      }
+    }
+  }), []);
 
   // Guardado inmediato (para cuando la app pasa a segundo plano).
   const flush = useCallback(() => {

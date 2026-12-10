@@ -9,6 +9,7 @@ import {
   saveCustomExercises,
   removeExerciseFromRoutines,
 } from '../data/storage';
+import { onDataSynced } from '../data/events';
 
 const ExercisesContext = createContext(null);
 
@@ -18,18 +19,20 @@ export function ExercisesProvider({ children }) {
   const [customExercises, setCustomExercises] = useState([]);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    loadCustomExercises().then((list) => {
-      registerCustomExercises(list);
-      setCustomExercises(list);
-      setLoaded(true);
-    });
-  }, []);
-
-  const persist = useCallback(async (list) => {
+  const reload = useCallback(() => loadCustomExercises().then((list) => {
     registerCustomExercises(list);
     setCustomExercises(list);
-    await saveCustomExercises(list);
+    setLoaded(true);
+  }), []);
+
+  useEffect(() => { reload(); }, [reload]);
+  // Si la sincronización trae ejercicios de otro dispositivo, recargamos.
+  useEffect(() => onDataSynced(reload), [reload]);
+
+  const persist = useCallback(async (list, changed) => {
+    registerCustomExercises(list);
+    setCustomExercises(list);
+    await saveCustomExercises(list, changed);
   }, []);
 
   const addCustomExercise = useCallback(async (data) => {
@@ -38,23 +41,32 @@ export function ExercisesProvider({ children }) {
       id: newCustomId(),
       isCustom: true,
       createdAt: new Date().toISOString(),
+      updatedAt: Date.now(),
     };
-    await persist([...customExercises, exercise]);
+    await persist([...customExercises, exercise], exercise);
     return exercise;
   }, [customExercises, persist]);
 
   const updateCustomExercise = useCallback(async (id, data) => {
-    const list = customExercises.map((e) => (e.id === id ? { ...e, ...data, id, isCustom: true } : e));
-    await persist(list);
+    let changed = null;
+    const list = customExercises.map((e) => {
+      if (e.id !== id) return e;
+      changed = { ...e, ...data, id, isCustom: true, updatedAt: Date.now() };
+      return changed;
+    });
+    await persist(list, changed);
   }, [customExercises, persist]);
 
   // Borrado lógico: se oculta de las listas y se quita de las rutinas, pero se
   // conserva para que el historial y los récords sigan mostrando su nombre.
   const deleteCustomExercise = useCallback(async (id) => {
-    const list = customExercises.map((e) => (
-      e.id === id ? { ...e, deleted: true, imageUri: null, deletedAt: new Date().toISOString() } : e
-    ));
-    await persist(list);
+    let changed = null;
+    const list = customExercises.map((e) => {
+      if (e.id !== id) return e;
+      changed = { ...e, deleted: true, imageUri: null, deletedAt: new Date().toISOString(), updatedAt: Date.now() };
+      return changed;
+    });
+    await persist(list, changed);
     await removeExerciseFromRoutines(id);
   }, [customExercises, persist]);
 

@@ -9,6 +9,7 @@ import { COLORS } from '../data/theme';
 import { loadRoutines, deleteRoutine } from '../data/storage';
 import { getExerciseById, resolveExerciseName } from '../data/exercises';
 import { useLanguage } from '../context/LanguageContext';
+import { useSyncVersion } from '../context/AuthContext';
 import { useWorkout } from '../context/WorkoutContext';
 import useStartWorkout from '../hooks/useStartWorkout';
 import ExerciseThumb from '../components/ExerciseThumb';
@@ -16,6 +17,7 @@ import { confirmAsync } from '../utils/dialogs';
 
 export default function RoutinesScreen({ navigation }) {
   const { t, language } = useLanguage();
+  const syncVersion = useSyncVersion();
   const { session } = useWorkout();
   const startRoutine = useStartWorkout(navigation);
   const [routines, setRoutines] = useState([]);
@@ -26,7 +28,7 @@ export default function RoutinesScreen({ navigation }) {
     useCallback(() => {
       loadRoutines().then(setRoutines);
       setMenuId(null);
-    }, []),
+    }, [syncVersion]),
   );
 
   const handleDelete = async (routine) => {
