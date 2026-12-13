@@ -1,6 +1,6 @@
 // ─── Fusión de datos (dispositivo ⇄ nube, o "sin cuenta" → cuenta) ────────────
 // Reglas:
-//  - Rutinas y ejercicios propios: por id, gana la versión con `updatedAt` más
+//  - Rutinas, ejercicios propios y máquinas: por id, gana la versión con `updatedAt` más
 //    reciente (los borrados viajan como { deleted: true, updatedAt }).
 //  - Historial: se unen todas las entradas por id (nunca se pierde un entreno).
 //  - Récords: por cada serie se queda el mejor.
@@ -93,6 +93,7 @@ export const sameData = (a, b) => stable(a) === stable(b);
 export const mergeData = (local, remote) => {
   const r = mergeById(local.routines, remote.routines);
   const c = mergeById(local.customExercises, remote.customExercises);
+  const v = mergeById(local.variants, remote.variants);
   const h = mergeHistory(local.history, remote.history);
   const records = mergeRecords(remote.records || {}, local.records || {});
 
@@ -101,10 +102,13 @@ export const mergeData = (local, remote) => {
   const activeWorkout = ts(la) > ts(ra) ? la : (ra || la);
 
   return {
-    merged: { routines: r.merged, customExercises: c.merged, history: h.merged, records, activeWorkout },
+    merged: {
+      routines: r.merged, customExercises: c.merged, history: h.merged, records, activeWorkout, variants: v.merged,
+    },
     push: {
       routines: r.push,
       customExercises: c.push,
+      variants: v.push,
       history: h.push,
       records: !sameData(records, remote.records || {}),
       activeWorkout: !!la && ts(la) > ts(ra),

@@ -13,6 +13,7 @@ import {
 import { getExerciseById, getExerciseName } from '../data/exercises';
 import { toDateKey } from '../utils/date';
 import useKeepScreenOn from '../hooks/useKeepScreenOn';
+import { recordKey } from '../data/variants';
 import { onDataSynced } from '../data/events';
 
 // ─── Entrenamiento activo ─────────────────────────────────────────────────────
@@ -39,7 +40,9 @@ export const getLaps = (session) => session?.laps || { startMs: 0, list: [] };
 export const getLapMs = (session, now = Date.now()) =>
   Math.max(0, getElapsedMs(session, now) - getLaps(session).startMs);
 
-const buildSession = (routine) => {
+// `defaults`: { [exerciseId]: { id, name } } máquina con la que empezar cada
+// ejercicio (la última usada); sin entrada = máquina original.
+const buildSession = (routine, defaults = {}) => {
   const now = Date.now();
   return {
     id: `w_${now}`,
@@ -48,10 +51,14 @@ const buildSession = (routine) => {
       name: routine.name,
       exercises: routine.exercises || [],
     },
-    exerciseSets: (routine.exercises || []).map((ex) => ({
-      exerciseId: ex.exerciseId,
-      sets: (ex.sets || []).map((_, i) => ({ id: i + 1, reps: '', weight: '', checked: false })),
-    })),
+    exerciseSets: (routine.exercises || []).map((ex) => {
+      const v = defaults[ex.exerciseId];
+      return {
+        exerciseId: ex.exerciseId,
+        ...(v ? { variantId: v.id, variantName: v.name } : {}),
+        sets: (ex.sets || []).map((_, i) => ({ id: i + 1, reps: '', weight: '', checked: false })),
+      };
+    }),
     currentIndex: 0,
     startedAt: now,
     timer: { accumulatedMs: 0, runningSince: now },
@@ -145,8 +152,8 @@ export function WorkoutProvider({ children }) {
     scheduleSave();
   }, [scheduleSave]);
 
-  const startWorkout = useCallback((routine) => {
-    const next = buildSession(routine);
+  const startWorkout = useCallback((routine, defaults) => {
+    const next = buildSession(routine, defaults);
     sessionRef.current = next;
     setSession(next);
     saveActiveWorkout(next);
@@ -186,7 +193,11 @@ export function WorkoutProvider({ children }) {
       })),
     };
     await saveWorkoutToHistory(entry);
-    await updateRoutineRecords(current.routine.id, current.exerciseSets);
+    // Cada máquina tiene sus propios récords (clave "ejercicio@máquina").
+    await updateRoutineRecords(
+      current.routine.id,
+      current.exerciseSets.map((ex) => ({ ...ex, exerciseId: recordKey(ex.exerciseId, ex.variantId) })),
+    );
     await endSession();
     return entry;
   }, [endSession]);

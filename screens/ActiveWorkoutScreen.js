@@ -11,6 +11,8 @@ import ScreenHeader, { HeaderIconButton } from '../components/ScreenHeader';
 import { getExerciseById, getCategoryLabel, resolveExerciseName } from '../data/exercises';
 import { loadRecords } from '../data/storage';
 import SwapExerciseSheet from '../components/SwapExerciseSheet';
+import MachineSheet from '../components/MachineSheet';
+import { recordKey } from '../data/variants';
 import { useExercises } from '../context/ExercisesContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -30,7 +32,10 @@ export default function ActiveWorkoutScreen({ navigation }) {
   const chipsRef = useRef(null);
   const [allRecords, setAllRecords] = useState({});
   const [swapOpen, setSwapOpen] = useState(false);
-  const { allExercises } = useExercises();
+  const [machineOpen, setMachineOpen] = useState(false);
+  const {
+    allExercises, variantsFor, addVariant, renameVariant, deleteVariant,
+  } = useExercises();
   const [busy, setBusy] = useState(false);
 
   const running = !!session?.timer?.runningSince;
@@ -125,17 +130,69 @@ export default function ActiveWorkoutScreen({ navigation }) {
     leave();
   };
 
-  // Récord de una serie: primero el de esta rutina; si ese ejercicio nunca se
-  // ha hecho aquí (p. ej. un sustituto), el mejor de cualquier otra rutina.
-  const recordFor = (exerciseId, setIdx) => {
-    const own = allRecords?.[routine.id]?.[exerciseId]?.[setIdx];
+  // Récord de una serie para ese ejercicio EN ESA MÁQUINA: primero el de esta
+  // rutina; si nunca se ha hecho aquí (p. ej. un sustituto), el mejor de
+  // cualquier otra rutina.
+  const recordFor = (exerciseId, variantId, setIdx) => {
+    const key = recordKey(exerciseId, variantId);
+    const own = allRecords?.[routine.id]?.[key]?.[setIdx];
     if (own) return own;
     let best = null;
     Object.values(allRecords || {}).forEach((r) => {
-      const rec = r?.[exerciseId]?.[setIdx];
+      const rec = r?.[key]?.[setIdx];
       if (rec && (!best || rec.maxWeight > best.maxWeight)) best = rec;
     });
     return best;
+  };
+
+  // Mejor marca de una máquina (para la lista de máquinas).
+  const bestRecordText = (exerciseId, variantId) => {
+    const key = recordKey(exerciseId, variantId);
+    const pick = (recs) => Object.values(recs || {}).reduce(
+      (b, r) => (!b || r.maxWeight > b.maxWeight || (r.maxWeight === b.maxWeight && r.maxRepsAtMaxWeight > b.maxRepsAtMaxWeight) ? r : b),
+      null,
+    );
+    let best = pick(allRecords?.[routine.id]?.[key]);
+    if (!best) Object.values(allRecords || {}).forEach((r) => { const b = pick(r?.[key]); if (b && (!best || b.maxWeight > best.maxWeight)) best = b; });
+    return best ? `${t.record}: ${best.maxRepsAtMaxWeight} × ${best.maxWeight} kg` : t.noRecordsYet;
+  };
+
+  // Elegir la máquina del ejercicio actual. Las series que ya hayas apuntado se
+  // mantienen; al terminar se guardan con los récords de la máquina elegida.
+  const selectMachine = (variant) => {
+    setMachineOpen(false);
+    updateSession((s) => {
+      const next = [...s.exerciseSets];
+      const { variantId, variantName, ...rest } = next[idx];
+      next[idx] = variant ? { ...rest, variantId: variant.id, variantName: variant.name } : rest;
+      return { ...s, exerciseSets: next };
+    });
+  };
+
+  const createMachine = async (name) => {
+    const v = await addVariant(exerciseSets[idx].exerciseId, name);
+    if (v) selectMachine(v);
+  };
+
+  const renameMachine = async (id, name) => {
+    await renameVariant(id, name);
+    // Si es la máquina de algún ejercicio de este entreno, actualizamos el nombre.
+    updateSession((s) => ({
+      ...s,
+      exerciseSets: s.exerciseSets.map((e) => (e.variantId === id ? { ...e, variantName: name } : e)),
+    }));
+  };
+
+  const removeMachine = async (id) => {
+    await deleteVariant(id);
+    updateSession((s) => ({
+      ...s,
+      exerciseSets: s.exerciseSets.map((e) => {
+        if (e.variantId !== id) return e;
+        const { variantId, variantName, ...rest } = e;
+        return rest;
+      }),
+    }));
   };
 
   // Cambiar el ejercicio actual por otro (solo en este entreno). Las series se
@@ -208,6 +265,7 @@ export default function ActiveWorkoutScreen({ navigation }) {
             >
               {done && <Icon name="check" size={14} color={active ? COLORS.white : COLORS.green} />}
               {!done && !!ex.originalExerciseId && <Icon name="swap-horiz" size={14} color={active ? COLORS.white : COLORS.orange} />}
+              {!done && !ex.originalExerciseId && !!ex.variantId && <Icon name="precision-manufacturing" size={13} color={active ? COLORS.white : COLORS.orange} />}
               <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
                 {i + 1}. {resolveExerciseName(ex.exerciseId, language)}
               </Text>
@@ -236,6 +294,19 @@ export default function ActiveWorkoutScreen({ navigation }) {
                     {fmt(t.insteadOf, { name: resolveExerciseName(exData.originalExerciseId, language) })}
                   </Text>
                 )}
+                <TouchableOpacity
+                  style={[styles.machineChip, !!exData.variantId && styles.machineChipOn]}
+                  onPress={() => setMachineOpen(true)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.machineTitle}
+                >
+                  <Icon name="precision-manufacturing" size={14} color={exData.variantId ? COLORS.orange : COLORS.textSecondary} />
+                  <Text style={[styles.machineText, !!exData.variantId && { color: COLORS.orange }]} numberOfLines={1}>
+                    {exData.variantId ? exData.variantName : t.originalMachine}
+                  </Text>
+                  <Icon name="expand-more" size={16} color={exData.variantId ? COLORS.orange : COLORS.textSecondary} />
+                </TouchableOpacity>
               </View>
               <View style={styles.exActions}>
                 {!!originalExercise && (
@@ -272,7 +343,7 @@ export default function ActiveWorkoutScreen({ navigation }) {
             </View>
 
             {exData.sets.map((set, sIdx) => {
-              const record = recordFor(exData.exerciseId, sIdx);
+              const record = recordFor(exData.exerciseId, exData.variantId, sIdx);
               const recordText = record ? `${record.maxRepsAtMaxWeight}×${record.maxWeight}` : '-';
               return (
                 <ExerciseSetRow
@@ -314,6 +385,20 @@ export default function ActiveWorkoutScreen({ navigation }) {
         onClose={() => setSwapOpen(false)}
         t={t}
         language={language}
+      />
+
+      <MachineSheet
+        visible={machineOpen}
+        exerciseName={exerciseName}
+        currentVariantId={exData?.variantId || null}
+        variants={exData ? variantsFor(exData.exerciseId) : []}
+        recordText={(variantId) => (exData ? bestRecordText(exData.exerciseId, variantId) : '')}
+        onSelect={selectMachine}
+        onAdd={createMachine}
+        onRename={renameMachine}
+        onDelete={removeMachine}
+        onClose={() => setMachineOpen(false)}
+        t={t}
       />
 
       <View style={styles.bottomBar}>
@@ -436,6 +521,13 @@ const styles = StyleSheet.create({
   exActions: { flexDirection: 'row', gap: 6 },
   swapBtnActive: { backgroundColor: COLORS.orange + '26' },
   swappedNote: { color: COLORS.orange, fontSize: 12, fontWeight: '600', marginTop: 3 },
+  machineChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', maxWidth: '100%',
+    marginTop: 7, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10,
+    backgroundColor: COLORS.cardDark, borderWidth: 1, borderColor: COLORS.border,
+  },
+  machineChipOn: { borderColor: COLORS.orange + '88', backgroundColor: COLORS.orange + '1a' },
+  machineText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   colHeaders: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, paddingBottom: 6,
     borderBottomWidth: 1, borderBottomColor: COLORS.border,

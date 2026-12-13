@@ -3,6 +3,7 @@
 //   users/{uid}/routines/{routineId}
 //   users/{uid}/customExercises/{exerciseId}
 //   users/{uid}/history/{entryId}
+//   users/{uid}/variants/{variantId}       (máquinas de cada ejercicio)
 //   users/{uid}/state/records         { data, updatedAt }
 //   users/{uid}/state/activeWorkout   { value, updatedAt }
 // El dispositivo trabaja siempre con su copia local (funciona sin conexión) y:
@@ -23,12 +24,13 @@ const userRef = (db, uid) => doc(db, 'users', uid);
 export const fetchCloud = async (uid) => {
   const { db } = getFirebase();
   const base = userRef(db, uid);
-  const [routines, customExercises, history, records, active] = await Promise.all([
+  const [routines, customExercises, history, records, active, variants] = await Promise.all([
     getDocs(collection(base, 'routines')),
     getDocs(collection(base, 'customExercises')),
     getDocs(collection(base, 'history')),
     getDoc(doc(base, 'state', 'records')),
     getDoc(doc(base, 'state', 'activeWorkout')),
+    getDocs(collection(base, 'variants')),
   ]);
   return {
     routines: routines.docs.map((d) => d.data()),
@@ -36,6 +38,7 @@ export const fetchCloud = async (uid) => {
     history: history.docs.map((d) => d.data()),
     records: records.exists() ? (records.data().data || {}) : {},
     activeWorkout: active.exists() ? (active.data().value || null) : null,
+    variants: variants.docs.map((d) => d.data()),
   };
 };
 
@@ -46,6 +49,7 @@ const pushAll = async (uid, push, merged) => {
   push.routines.forEach((r) => ops.push([doc(base, 'routines', r.id), r]));
   push.customExercises.forEach((e) => ops.push([doc(base, 'customExercises', e.id), e]));
   push.history.forEach((h) => ops.push([doc(base, 'history', h.id), h]));
+  (push.variants || []).forEach((v) => ops.push([doc(base, 'variants', v.id), v]));
   if (push.records) ops.push([doc(base, 'state', 'records'), { data: merged.records, updatedAt: Date.now() }]);
   if (push.activeWorkout) {
     ops.push([doc(base, 'state', 'activeWorkout'), { value: merged.activeWorkout, updatedAt: merged.activeWorkout?.updatedAt || Date.now() }]);
@@ -71,8 +75,12 @@ export const fullSync = async (uid) => {
   const cloud = await fetchCloud(uid);
   const { merged, push } = mergeData(local, cloud);
   const changedLocal = !sameData(
-    { r: local.routines, c: local.customExercises, h: local.history, rec: local.records, a: local.activeWorkout },
-    { r: merged.routines, c: merged.customExercises, h: merged.history, rec: merged.records, a: merged.activeWorkout },
+    {
+      r: local.routines, c: local.customExercises, h: local.history, rec: local.records, a: local.activeWorkout, v: local.variants,
+    },
+    {
+      r: merged.routines, c: merged.customExercises, h: merged.history, rec: merged.records, a: merged.activeWorkout, v: merged.variants,
+    },
   );
   if (changedLocal) await writeScopeData(merged, uid);
   const pushed = await pushAll(uid, push, merged);
@@ -110,6 +118,9 @@ export const makeChangePusher = (uid) => (type, payload) => {
       break;
     case 'history':
       setDoc(doc(base, 'history', payload.id), clean(payload)).catch(fail);
+      break;
+    case 'variant':
+      setDoc(doc(base, 'variants', payload.id), clean(payload)).catch(fail);
       break;
     case 'records':
       setDoc(doc(base, 'state', 'records'), clean({ data: payload, updatedAt: Date.now() })).catch(fail);

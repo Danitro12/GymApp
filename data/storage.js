@@ -15,6 +15,7 @@ const BASE = {
   RECORDS: 'records',
   CUSTOM_EXERCISES: 'custom_exercises',
   ACTIVE_WORKOUT: 'active_workout',
+  VARIANTS: 'variants',
 };
 
 const keyFor = (name, s = scope) => (s === GUEST ? `@gymapp_${name}` : `@gymapp_u_${s}_${name}`);
@@ -54,6 +55,7 @@ export const readScopeData = async (s = scope) => ({
   records: await readJSON(keyFor(BASE.RECORDS, s), {}),
   customExercises: await readJSON(keyFor(BASE.CUSTOM_EXERCISES, s), []),
   activeWorkout: await readJSON(keyFor(BASE.ACTIVE_WORKOUT, s), null),
+  variants: await readJSON(keyFor(BASE.VARIANTS, s), []),
 });
 
 export const writeScopeData = async (data, s = scope) => {
@@ -63,6 +65,7 @@ export const writeScopeData = async (data, s = scope) => {
   if (data.records) pairs.push([keyFor(BASE.RECORDS, s), JSON.stringify(data.records)]);
   if (data.customExercises) pairs.push([keyFor(BASE.CUSTOM_EXERCISES, s), JSON.stringify(data.customExercises)]);
   if ('activeWorkout' in data) pairs.push([keyFor(BASE.ACTIVE_WORKOUT, s), JSON.stringify(data.activeWorkout)]);
+  if (data.variants) pairs.push([keyFor(BASE.VARIANTS, s), JSON.stringify(data.variants)]);
   if (pairs.length) await AsyncStorage.multiSet(pairs);
 };
 
@@ -86,6 +89,15 @@ export const loadCustomExercises = () => readJSON(keyFor(BASE.CUSTOM_EXERCISES),
 export const saveCustomExercises = async (list, changed) => {
   await writeJSON(keyFor(BASE.CUSTOM_EXERCISES), list);
   if (changed) notify('customExercise', changed);
+  return list;
+};
+
+// ─── MÁQUINAS (variantes de un ejercicio) ─────────────────────────────────────
+export const loadVariants = () => readJSON(keyFor(BASE.VARIANTS), []);
+
+export const saveVariants = async (list, changed) => {
+  await writeJSON(keyFor(BASE.VARIANTS), list);
+  if (changed) notify('variant', changed);
   return list;
 };
 

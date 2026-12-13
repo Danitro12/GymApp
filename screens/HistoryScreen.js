@@ -215,6 +215,11 @@ export default function HistoryScreen({ navigation, route }) {
                           <View key={i} style={styles.setRow}>
                             <Text style={styles.setExerciseName}>
                               {name}
+                              {!!ex.variantName && (
+                                <Text style={{ color: COLORS.textSecondary, fontSize: 12, fontWeight: '600' }}>
+                                  {`  · ${ex.variantName}`}
+                                </Text>
+                              )}
                               {!!ex.originalExerciseId && (
                                 <Text style={{ color: COLORS.orange, fontSize: 12, fontWeight: '600' }}>
                                   {`  ⇄ ${fmt(t.insteadOf, { name: resolveExerciseName(ex.originalExerciseId, language) })}`}
